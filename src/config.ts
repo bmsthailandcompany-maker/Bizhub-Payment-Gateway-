@@ -1,4 +1,5 @@
 import path from "node:path";
+import { loadEmailConfig } from "./services/email.ts";
 
 export interface Config {
   port: number;
@@ -14,6 +15,7 @@ export interface Config {
     | null;
   /** Billing of shops: VAT, due days, the operator's own shop that receives invoice payments, and who issues invoices. */
   billing?: import("./services/billing.ts").BillingConfig;
+  email?: import("./services/email.ts").EmailConfig;
   /** Lets shops sign up by themselves at /signup (they stay in test mode until approved). */
   signupEnabled?: boolean;
   /** Who runs this gateway, shown on the public privacy page. */
@@ -59,6 +61,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     requireAdmin2fa: env.ADMIN_REQUIRE_2FA === "true",
     slipRetentionDays: Number(env.SLIP_RETENTION_DAYS ?? 0),
     signupEnabled: env.SIGNUP_ENABLED === "true",
+    email: loadEmailConfig(env),
     billing: {
       vatRateBps: Math.round(Number(env.VAT_RATE ?? 7) * 100),
       dueDays: Number(env.INVOICE_DUE_DAYS ?? 7),

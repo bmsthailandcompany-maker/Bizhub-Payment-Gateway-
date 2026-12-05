@@ -7,6 +7,7 @@ import type { AuditService } from "../services/audit.ts";
 import { type BankService, serializeConnection } from "../services/bank.ts";
 import type { BillingService } from "../services/billing.ts";
 import { PUSH_EVENTS, type PushService } from "../services/push.ts";
+import type { AccountService } from "../services/account.ts";
 import { INVOICE_DOC_CSP, renderInvoiceDocument } from "./invoice-document.ts";
 import { KYC_DOCUMENT_KINDS, type KycDocumentKind, kycMissing, type KycService } from "../services/kyc.ts";
 import { MAX_EXPORT_ROWS, paymentExportTable } from "../services/export.ts";
@@ -58,6 +59,7 @@ export interface DashboardDeps {
   kyc: KycService;
   billing: BillingService;
   push: PushService;
+  account: AccountService;
   publicBaseUrl: string;
 }
 
@@ -67,7 +69,7 @@ export interface DashboardDeps {
  * secret key also works and acts as the owner.
  */
 export async function dashboardRoutes(app: FastifyInstance, deps: DashboardDeps) {
-  const { db, merchants, payments, slips, users, sessions, audit, limiter, bank, kyc, billing, push } = deps;
+  const { db, merchants, payments, slips, users, sessions, audit, limiter, bank, kyc, billing, push, account } = deps;
 
   app.get("/dashboard", async (_req, reply) => pageHeaders(reply).send(appShell("Bizhub Dashboard", "dashboard.js")));
 
@@ -235,7 +237,9 @@ export async function dashboardRoutes(app: FastifyInstance, deps: DashboardDeps)
         must_change_password: req.actor!.mustChangePassword,
         mfa_setup_required: req.actor!.mfaSetupRequired ?? false,
         two_factor: req.actor!.kind === "merchant_user" ? users.get("merchant", req.actor!.id!)?.totp_enabled === 1 : null,
+        email_verified: req.actor!.kind === "merchant_user" ? account.emailVerified("merchant", req.actor!.id!) : null,
       },
+      email_enabled: account.email.enabled,
       permissions: req.permissions,
       roles: Object.fromEntries(Object.entries(MERCHANT_ROLES).map(([k, v]) => [k, { label: v.label, permissions: v.permissions }])),
       webhook_secret: req.permissions!.includes("webhooks.secret") ? req.merchant!.webhook_secret : null,
@@ -301,6 +305,15 @@ export async function dashboardRoutes(app: FastifyInstance, deps: DashboardDeps)
       const userId = staffOnly(req);
       const { endpoint } = z.object({ endpoint: pushEndpoint }).parse(req.body);
       await push.test(userId, endpoint);
+      return { ok: true };
+    });
+
+    api.post("/dashboard/api/email/verify", async (req) => {
+      if (req.actor!.kind !== "merchant_user") throw new PaymentError(400, "not_a_user", "เข้าด้วยบัญชีพนักงานเพื่อยืนยันอีเมล");
+      if (!account.email.enabled) throw new PaymentError(503, "email_disabled", "ระบบยังไม่ได้เปิดการส่งอีเมล");
+      const u = users.get("merchant", req.actor!.id!)!;
+      if (account.emailVerified("merchant", u.id)) return { ok: true, already: true };
+      account.sendVerification("merchant", u);
       return { ok: true };
     });
 
@@ -415,6 +428,7 @@ export async function dashboardRoutes(app: FastifyInstance, deps: DashboardDeps)
       const input = createUserSchema.parse(req.body);
       const { user, temporaryPassword } = await users.create("merchant", { ...input, merchantId: req.merchant!.id });
       log(req, "user.create", user.id, { email: user.email, role: user.role });
+      account.invite("merchant", user, req.merchant!.name);
       return reply.code(201).send({ ...serializeUser(user), temporary_password: temporaryPassword });
     });
 
@@ -617,6 +631,9 @@ export async function dashboardRoutes(app: FastifyInstance, deps: DashboardDeps)
     });
 
     api.post("/dashboard/api/kyc/submit", { preHandler: need("users.manage") }, async (req) => {
+      if (account.email.enabled && req.actor!.kind === "merchant_user" && !account.emailVerified("merchant", req.actor!.id!)) {
+        throw new PaymentError(409, "email_not_verified", "กรุณายืนยันอีเมลก่อนส่งเอกสาร (กดลิงก์ในอีเมลที่เราส่งให้ตอนสมัคร)");
+      }
       const m = kyc.submit(req.merchant!);
       log(req, "kyc.submitted", m.id);
       return serializeMerchant(m);

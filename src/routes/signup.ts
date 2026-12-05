@@ -1,3 +1,4 @@
+import type { AccountService } from "../services/account.ts";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { AuditService } from "../services/audit.ts";
@@ -22,7 +23,7 @@ const signupSchema = z.object({
  */
 export async function signupRoutes(
   app: FastifyInstance,
-  opts: { enabled: boolean; kyc: KycService; sessions: SessionService; audit: AuditService },
+  opts: { enabled: boolean; kyc: KycService; sessions: SessionService; audit: AuditService; account: AccountService },
 ) {
   const limiter = new LoginLimiter(5, 60 * 60_000);
 
@@ -46,6 +47,7 @@ export async function signupRoutes(
       details: { name: merchant.name, email: user.email },
       ip: req.ip,
     });
+    opts.account.sendVerification("merchant", user);
     const token = opts.sessions.create({ kind: "merchant", merchantId: merchant.id, userId: user.id, livemode: false });
     setSessionCookie(req, reply, COOKIE, COOKIE_PATH, token);
     return reply.code(201).send({ ok: true, merchant_id: merchant.id });

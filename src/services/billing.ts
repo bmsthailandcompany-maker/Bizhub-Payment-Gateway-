@@ -207,6 +207,13 @@ export class BillingService {
   }
 
   /** Issues the invoice for one shop and month; returns the existing one if already issued. */
+  private issuedListeners: ((inv: InvoiceRow, m: MerchantRow) => void)[] = [];
+
+  /** Told about each newly issued invoice (e.g. to email the shop). */
+  onIssued(fn: (inv: InvoiceRow, m: MerchantRow) => void): void {
+    this.issuedListeners.push(fn);
+  }
+
   issue(merchantId: string, period: string): InvoiceRow | null {
     const existing = this.db.prepare("SELECT * FROM invoices WHERE merchant_id = ? AND period = ?").get(merchantId, period) as InvoiceRow | undefined;
     if (existing) return existing;
@@ -233,7 +240,10 @@ export class BillingService {
       return n;
     });
     if (c.total > 0) this.attachPayment(id, number, c.total, dueAt);
-    return this.invoice(id)!;
+    const inv = this.invoice(id)!;
+    // Zero bills settle themselves; only bills to pay are announced.
+    if (inv.status === "issued") for (const fn of this.issuedListeners) fn(inv, m);
+    return inv;
   }
 
   /** The invoice is paid through the operator's own shop, like any customer payment. */
