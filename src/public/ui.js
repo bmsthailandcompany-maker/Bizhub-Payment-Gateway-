@@ -51,6 +51,8 @@
     bank_delay: "ธนาคารยังไม่อัปเดตรายการ ระบบจะตรวจซ้ำอัตโนมัติ", bank_unavailable: "ระบบธนาคารขัดข้องชั่วคราว ระบบจะตรวจซ้ำอัตโนมัติ",
     verifier_unreachable: "ติดต่อผู้ให้บริการตรวจสลิปไม่ได้ ระบบจะตรวจซ้ำอัตโนมัติ",
     verifier_not_configured: "ยังไม่ได้เปิดการตรวจสลิปอัตโนมัติ กรุณาตรวจเอง",
+    precheck_passed: "ตรวจเบื้องต้นผ่าน รอพนักงานเช็กยอดเข้าแอปธนาคารแล้วยืนยัน",
+    precheck_attention: "ตรวจเบื้องต้นพบจุดที่ต้องดู กรุณาเช็กให้ละเอียด",
     pdf_not_verifiable: "สลิปเป็น PDF ตรวจอัตโนมัติไม่ได้", slip_date_missing: "อ่านวันที่โอนจากสลิปไม่ได้",
     payment_state_changed: "สถานะรายการเปลี่ยนระหว่างตรวจ",
     bank_amount_too_low: "ธนาคารแจ้งยอดเข้าน้อยกว่ายอดที่ต้องชำระ", bank_amount_too_high: "ธนาคารแจ้งยอดเข้ามากกว่ายอดที่ต้องชำระ",
@@ -476,6 +478,25 @@
   }
 
   /** Payment detail drawer. caps: {review, cancel}; onChange runs after an action succeeds. */
+  /** What the free pre-check read from the slip, as a checklist for the person approving it. */
+  function precheckList(r, p) {
+    const row = (state, text) => h("li", { class: "pc " + state }, h("span", { class: "pc-ico", "aria-hidden": "true" }, { ok: "✓", warn: "!", na: "–" }[state]), text);
+    const amounts = r.amounts_read && r.amounts_read.length ? " (อ่านได้ " + r.amounts_read.map(baht).join(", ") + ")" : "";
+    const items = [
+      r.qr === "ok" ? row("ok", "QR ในสลิปถูกต้อง · เลขอ้างอิง " + r.trans_ref + (r.sending_bank ? " · โอนจาก ธ." + r.sending_bank : ""))
+        : r.qr === "invalid" ? row("warn", "QR ในสลิปไม่ใช่รูปแบบของธนาคาร (อาจแก้ไขหรือปลอม)")
+        : r.qr === "missing" ? row("warn", "ไม่พบ QR ในสลิป (สลิปถูกตัดหรืออาจปลอม)")
+        : row("na", "อ่าน QR จากไฟล์ชนิดนี้ไม่ได้"),
+      r.ocr !== "ok" ? row("na", "อ่านตัวหนังสือในสลิปไม่ได้")
+        : r.amount === "found" ? row("ok", "พบยอด " + baht(p.amount) + " ในสลิป")
+        : row("warn", "ไม่พบยอด " + baht(p.amount) + " ในสลิป" + amounts),
+      r.ocr === "ok" && r.receiver !== "unknown" ? row(r.receiver === "found" ? "ok" : "warn", r.receiver === "found" ? "ชื่อผู้รับตรงกับบัญชีร้าน" : "ไม่พบชื่อบัญชีร้านในสลิป") : null,
+      r.ocr === "ok" && r.sender !== "unknown" ? row(r.sender === "found" ? "ok" : "warn", r.sender === "found" ? "ชื่อผู้โอนตรงกับลูกค้า (" + (p.customer_name || "") + ")" : "ชื่อผู้โอนไม่ตรงกับลูกค้า " + (p.customer_name || "")) : null,
+    ].filter(Boolean);
+    return h("div", { class: "card precheck" }, h("h3", { class: "m0" }, "ผลตรวจสลิปเบื้องต้น"), h("ul", { class: "pc-list" }, items),
+      h("p", { class: "small muted m0" }, "ระบบอ่านจากรูปสลิปเท่านั้น ยืนยันเมื่อเห็นยอดเงินเข้าแอปธนาคารแล้ว"));
+  }
+
   function openPayment(api, id, { caps, onChange, showMerchant }) {
     let slipUrl = null;
     const d = drawer("รายละเอียดรายการ", () => { if (slipUrl) URL.revokeObjectURL(slipUrl); });
@@ -491,6 +512,7 @@
           v.trans_ref ? h("div", { class: "small muted" }, "เลขอ้างอิงธนาคาร: " + v.trans_ref) : null,
           v.next_retry_at && p.status === "awaiting_review" ? h("div", { class: "small muted" }, "ตรวจซ้ำอัตโนมัติ " + dt(v.next_retry_at)) : null));
       }
+      if (p.slip_precheck) kids.push(precheckList(p.slip_precheck, p));
       const act = (label, cls, action, getBody) => h("button", { class: "btn " + cls, type: "button", onclick: async (e) => {
         const body = getBody(); if (!body) return;
         e.currentTarget.disabled = true;
@@ -509,6 +531,7 @@
       kids.push(h("dl", { class: "kv" },
         showMerchant ? [h("dt", {}, "ร้านค้า"), h("dd", {}, p.merchant_name || p.merchant_id)] : null,
         h("dt", {}, "รหัสรายการ"), h("dd", { class: "mono" }, p.id),
+        p.customer_name ? [h("dt", {}, "ลูกค้า"), h("dd", {}, p.customer_name)] : null,
         h("dt", {}, "เลขอ้างอิง"), h("dd", {}, p.reference || "-"),
         p.payment_code ? [h("dt", {}, "รหัสชำระเงิน"), h("dd", { class: "mono" }, p.payment_code)] : null,
         p.confirmed_by ? [h("dt", {}, "ยืนยันโดย"), h("dd", {}, CONFIRMED[p.confirmed_by] || p.confirmed_by)] : null,

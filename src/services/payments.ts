@@ -24,6 +24,10 @@ export interface PaymentRow {
   method: PaymentMethod;
   status: PaymentStatus;
   reference: string | null;
+  /** Who is paying, as the shop registered them (compared with the sender name on the slip). */
+  customer_name: string | null;
+  /** JSON PrecheckReport from reading the slip's QR and text, when there is no verification provider. */
+  slip_precheck: string | null;
   description: string | null;
   metadata: string;
   return_url: string | null;
@@ -56,6 +60,7 @@ export interface CreatePaymentInput {
   method: PaymentMethod;
   reference?: string;
   description?: string;
+  customer_name?: string;
   metadata?: Record<string, string>;
   return_url?: string;
   expires_in?: number;
@@ -251,8 +256,8 @@ export class PaymentService {
       this.db
         .prepare(
           `INSERT INTO payments (id, merchant_id, livemode, amount, currency, method, status, reference, description,
-             metadata, return_url, promptpay_payload, ref_code, expires_at, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             metadata, return_url, promptpay_payload, ref_code, expires_at, created_at, updated_at, customer_name)
+           VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           id,
@@ -270,6 +275,7 @@ export class PaymentService {
           expiresAt,
           ts,
           ts,
+          input.customer_name ?? null,
         );
       if (idempotencyKey) {
         this.db
@@ -620,6 +626,8 @@ export class PaymentService {
         ? { payload: p.promptpay_payload, qr_image_url: `${base}/checkout/${p.id}/qr.png` }
         : null,
       payment_code: p.ref_code,
+      customer_name: p.customer_name,
+      slip_precheck: p.slip_precheck ? JSON.parse(p.slip_precheck) : null,
       confirmed_by: p.confirmed_by,
       has_slip: p.slip_path !== null,
       slip_verification:

@@ -1,3 +1,4 @@
+import { precheckSlip } from "./slip/precheck.ts";
 import { AccountService } from "./services/account.ts";
 import { EmailService, loadEmailConfig } from "./services/email.ts";
 import { accountRoutes } from "./routes/account.ts";
@@ -46,6 +47,8 @@ export interface AppDeps {
   /** Host lookup used to keep webhooks off private addresses. */
   resolveHost?: import("./services/webhooks.ts").ResolveHost;
   logger?: boolean;
+  /** Replaces the slip pre-check (tests). */
+  slipPrecheck?: typeof precheckSlip;
   /** Replaces the Web Push delivery (tests). */
   pushSender?: import("./services/push.ts").PushSender;
 }
@@ -98,7 +101,8 @@ export async function buildApp(config: Config, deps: AppDeps = {}): Promise<Gate
   });
   const merchants = new MerchantService(db);
   const payments = new PaymentService(db, config, webhooks, { test: new MockCardProvider(), live: liveCard });
-  const slips = new SlipService(db, payments, merchants, { test: new MockSlipVerifier(), live: liveSlip });
+  const slips = new SlipService(db, payments, merchants, { test: new MockSlipVerifier(), live: liveSlip },
+    config.slipPrecheck === false ? null : deps.slipPrecheck ?? precheckSlip);
   const users = new UserService(db);
   const sessions = new SessionService(db, config.adminToken, config.requireAdmin2fa);
   const audit = new AuditService(db);

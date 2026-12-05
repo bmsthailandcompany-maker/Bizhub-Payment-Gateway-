@@ -15,7 +15,7 @@ export async function makeGateway(
 ): Promise<{ gw: Gateway; cleanup: () => Promise<void> }> {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "bizhub-"));
   const gw = await buildApp(
-    { port: 0, publicBaseUrl: "https://pay.example.com", adminToken: ADMIN, dataDir, defaultPaymentTtlSeconds: 900, omise: null, slipVerifier: null, workerIntervalMs: 0, requireAdmin2fa: false, ...config },
+    { port: 0, publicBaseUrl: "https://pay.example.com", adminToken: ADMIN, dataDir, defaultPaymentTtlSeconds: 900, omise: null, slipVerifier: null, slipPrecheck: false, workerIntervalMs: 0, requireAdmin2fa: false, ...config },
     { db: openDb(":memory:"), fetchImpl: (async () => new Response("ok")) as unknown as typeof fetch, logger: false, ...deps },
   );
   return {
