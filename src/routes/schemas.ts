@@ -14,6 +14,8 @@ export const createPaymentSchema = z.object({
   method: z.enum(["promptpay", "card", "bank_transfer"]),
   reference: z.string().max(100).optional(),
   description: z.string().max(255).optional(),
+  /** The customer's name as registered, checked against the sender name on their slip. */
+  customer_name: z.string().trim().min(1).max(120).optional(),
   metadata: z.record(z.string().max(40), z.string().max(500)).refine((m) => Object.keys(m).length <= 20, "max 20 keys").optional(),
   return_url: httpUrl.optional(),
   /** Seconds until the payment expires (1 minute – 7 days). */

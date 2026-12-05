@@ -9,6 +9,8 @@ export interface Config {
   defaultPaymentTtlSeconds: number;
   omise: { publicKey: string; secretKey: string } | null;
   /** Provider used to verify transfer slips for live payments; null means slips go to manual review. */
+  /** Read slips (QR + OCR) for staff when no verification provider is set. Default on. */
+  slipPrecheck?: boolean;
   slipVerifier:
     | { provider: "easyslip"; apiKey: string; baseUrl?: string }
     | { provider: "slipok"; branchId: string; apiKey: string }
@@ -51,6 +53,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const omiseSecret = env.OMISE_SECRET_KEY ?? "";
   return {
     slipVerifier: loadSlipVerifier(env),
+    slipPrecheck: env.SLIP_PRECHECK !== "false",
     port: Number(env.PORT ?? 3000),
     publicBaseUrl: (env.PUBLIC_BASE_URL ?? "http://localhost:3000").replace(/\/+$/, ""),
     adminToken,

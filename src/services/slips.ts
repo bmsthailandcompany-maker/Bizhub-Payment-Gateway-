@@ -4,6 +4,7 @@ import type { Db } from "../db.ts";
 import { now } from "../db.ts";
 import { newId } from "../ids.ts";
 import { evaluateSlip, type SlipDecision } from "../slip/evaluate.ts";
+import { type PrecheckExpectation, type PrecheckReport, precheckClean } from "../slip/precheck.ts";
 import type { SlipVerifier, VerifiedSlip } from "../slip/types.ts";
 import type { MerchantService } from "./merchants.ts";
 import {
@@ -40,6 +41,8 @@ export class SlipService {
     private readonly payments: PaymentService,
     private readonly merchants: MerchantService,
     private readonly verifiers: { test: SlipVerifier; live: SlipVerifier | null },
+    /** Free first look (QR + OCR) used when no verification provider is set up; null turns it off. */
+    private readonly precheck: ((image: Buffer, mime: string, expect: PrecheckExpectation) => Promise<PrecheckReport>) | null = null,
   ) {}
 
   /** Handles a slip uploaded from the checkout page. */
@@ -115,7 +118,7 @@ export class SlipService {
   private async decide(p: PaymentRow, mime: string, data: Buffer): Promise<Decision> {
     const merchant = this.merchants.get(p.merchant_id)!;
     const verifier = p.livemode === 1 ? this.verifiers.live : this.verifiers.test;
-    if (!verifier) return { outcome: "needs_review", reason: "verifier_not_configured", provider: "none" };
+    if (!verifier) return this.precheckOnly(p, mime, data);
     if (mime === "application/pdf") return { outcome: "needs_review", reason: "pdf_not_verifiable", provider: verifier.name };
 
     let check;
@@ -152,6 +155,32 @@ export class SlipService {
       bankAccountNo: merchant.bank_account_no,
     });
     return { ...decision, slip: check.slip, provider: verifier.name, raw: check.slip.raw };
+  }
+
+  /**
+   * Without a provider nobody can confirm the transfer with the bank, so a person always decides.
+   * The pre-check reads what it can from the slip for them, and its transaction reference still
+   * stops one transfer from paying two payments (the duplicate check in `apply`).
+   */
+  private async precheckOnly(p: PaymentRow, mime: string, data: Buffer): Promise<Decision> {
+    const none: Decision = { outcome: "needs_review", reason: "verifier_not_configured", provider: "none" };
+    if (!this.precheck || mime === "application/pdf") return none;
+    const merchant = this.merchants.get(p.merchant_id)!;
+    let report: PrecheckReport;
+    try {
+      report = await this.precheck(data, mime, {
+        amount: p.amount,
+        receiverNames: [merchant.bank_account_name, merchant.name].filter((n): n is string => Boolean(n)),
+        senderName: p.customer_name,
+      });
+    } catch {
+      return none;
+    }
+    this.db.prepare("UPDATE payments SET slip_precheck = ? WHERE id = ?").run(JSON.stringify(report), p.id);
+    const slip: VerifiedSlip | undefined = report.trans_ref
+      ? { transRef: report.trans_ref, amount: p.amount, paidAt: null, receiver: { name: null, account: null, proxy: null }, sender: { name: null, bank: report.sending_bank }, raw: report }
+      : undefined;
+    return { outcome: "needs_review", reason: precheckClean(report) ? "precheck_passed" : "precheck_attention", provider: "precheck", slip, raw: report };
   }
 
   /**

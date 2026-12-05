@@ -191,6 +191,7 @@
     const method = h("select", {}, methods.map(([v, l]) => h("option", { value: v }, l)));
     const desc = h("input", { type: "text", maxlength: "255", placeholder: "เช่น ลาเต้เย็น x2" });
     const ref = h("input", { type: "text", maxlength: "100", placeholder: "เช่น INV-1001 (ไม่บังคับ)" });
+    const customer = h("input", { type: "text", maxlength: "120", autocomplete: "off", placeholder: "ชื่อ-นามสกุลตามที่ลูกค้าลงทะเบียน (ไม่บังคับ)" });
     const ttl = h("select", {}, [["900", "15 นาที"], ["3600", "1 ชั่วโมง"], ["86400", "1 วัน"], ["604800", "7 วัน"]].map(([v, l]) => h("option", { value: v }, l)));
     const err = h("p", { class: "error", role: "alert" });
     const out = h("div");
@@ -199,7 +200,7 @@
       e.preventDefault(); err.textContent = ""; btn.disabled = true;
       try {
         const p = await api("/payments", { method: "POST", body: {
-          amount: Math.round(Number(amount.value) * 100), method: method.value, description: desc.value || undefined, reference: ref.value || undefined, expires_in: Number(ttl.value) } });
+          amount: Math.round(Number(amount.value) * 100), method: method.value, description: desc.value || undefined, reference: ref.value || undefined, customer_name: customer.value.trim() || undefined, expires_in: Number(ttl.value) } });
         out.replaceChildren(h("div", { class: "card grid" }, h("h2", { class: "m0" }, "ลิงก์พร้อมส่งให้ลูกค้า"),
           h("div", { class: "row" }, h("span", { class: "amount-lg" }, baht(p.amount)), statusBadge(p.status)),
           copyField(p.checkout_url),
@@ -213,6 +214,7 @@
       h("p", { class: "muted m0" }, "สร้างลิงก์ชำระเงินส่งให้ลูกค้าทาง LINE / แชต ได้เลยโดยไม่ต้องเชื่อม API" + (S.me.livemode ? "" : " (โหมดทดสอบ)")),
       h("label", { class: "f" }, "ยอดเงิน (บาท)", amount), h("label", { class: "f" }, "ช่องทางชำระ", method),
       h("label", { class: "f" }, "รายละเอียด", desc), h("label", { class: "f" }, "เลขอ้างอิง", ref),
+      h("label", { class: "f" }, "ชื่อลูกค้า", customer, h("span", { class: "small muted" }, "ใช้เทียบกับชื่อผู้โอนในสลิป")),
       h("label", { class: "f" }, "ลิงก์หมดอายุใน", ttl), err, h("div", { class: "row" }, btn));
     main.replaceChildren(h("h1", {}, "สร้างลิงก์ชำระเงิน"), h("div", { class: "grid narrow" }, form, out));
   }

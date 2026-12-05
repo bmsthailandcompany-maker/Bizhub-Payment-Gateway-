@@ -731,3 +731,11 @@ header.top .profile-shortcut:hover,header.top .profile-shortcut:focus-visible {b
 .login-install:hover { text-decoration:underline; }
 .login-forgot { display:block; margin:12px auto 0; }
 .login .notice { margin:0; }
+.precheck { padding:14px 16px; display:grid; gap:8px; }
+.pc-list { list-style:none; margin:0; padding:0; display:grid; gap:6px; }
+.pc { display:flex; gap:8px; align-items:flex-start; font-size:14px; line-height:1.45; }
+.pc-ico { flex:none; width:20px; height:20px; border-radius:50%; display:grid; place-items:center; font-size:12px; font-weight:700; color:#fff; margin-top:1px; }
+.pc.ok .pc-ico { background:var(--good, #067647); }
+.pc.warn .pc-ico { background:var(--warn, #b54708); }
+.pc.warn { color:var(--warn, #b54708); }
+.pc.na .pc-ico { background:#98a2b3; }
