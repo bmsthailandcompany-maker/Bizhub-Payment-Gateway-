@@ -134,6 +134,14 @@ export class UserService {
     return password;
   }
 
+  /** Sets a chosen password (from an emailed link); clears the "must change" flag. */
+  async setPassword(scope: UserScope, id: string, password: string): Promise<void> {
+    if (!this.get(scope, id)) throw new PaymentError(404, "not_found", "ไม่พบบัญชีผู้ใช้");
+    const problem = passwordProblem(password);
+    if (problem) throw new PaymentError(400, "weak_password", problem);
+    this.db.prepare(`UPDATE ${TABLE[scope]} SET password_hash = ?, must_change_password = 0 WHERE id = ?`).run(await hashPassword(password), id);
+  }
+
   async changePassword(scope: UserScope, id: string, current: string, next: string): Promise<void> {
     const u = this.get(scope, id);
     if (!u || !(await verifyPassword(current, u.password_hash))) {

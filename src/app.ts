@@ -1,3 +1,6 @@
+import { AccountService } from "./services/account.ts";
+import { EmailService, loadEmailConfig } from "./services/email.ts";
+import { accountRoutes } from "./routes/account.ts";
 import { loadVapidKeys, PushService } from "./services/push.ts";
 import multipart from "@fastify/multipart";
 import { migratePos, PosStore } from "./pos/store.ts";
@@ -60,6 +63,8 @@ export interface Gateway {
   maintenance: MaintenanceService;
   billing: BillingService;
   push: PushService;
+  account: AccountService;
+  email: EmailService;
   /** Runs one round of background work (expiry sweep + webhook delivery). */
   runJobs(): Promise<void>;
 }
@@ -100,6 +105,8 @@ export async function buildApp(config: Config, deps: AppDeps = {}): Promise<Gate
   const limiter = new LoginLimiter();
   const bank = new BankService(db, payments, audit);
   const kyc = new KycService(db, merchants, users, config.dataDir);
+  const email = new EmailService(db, config.email ?? loadEmailConfig(), fetchImpl);
+  const account = new AccountService(db, users, sessions, email, config.publicBaseUrl);
   const push = new PushService(db, payments, loadVapidKeys(config.dataDir), deps.pushSender);
   const billing = new BillingService(db, merchants, payments, config.billing ?? {
     vatRateBps: 700,
@@ -107,6 +114,7 @@ export async function buildApp(config: Config, deps: AppDeps = {}): Promise<Gate
     billingMerchantId: null,
     issuer: { name: config.operatorName ?? "ผู้ให้บริการระบบ Bizhub", taxId: null, address: null },
   });
+  billing.onIssued((inv, m) => account.notifyInvoice(inv, m));
   const maintenance = new MaintenanceService(db, {
     dataDir: config.dataDir,
     slipDir: payments.slipDir,
@@ -165,8 +173,10 @@ export async function buildApp(config: Config, deps: AppDeps = {}): Promise<Gate
   await app.register(assetRoutes);
   await app.register(pwaRoutes);
   await app.register(installRoutes);
+  await app.register(accountRoutes, { account });
   await app.register(dashboardRoutes, {
     db,
+    account,
     push,
     merchants,
     payments,
@@ -180,7 +190,7 @@ export async function buildApp(config: Config, deps: AppDeps = {}): Promise<Gate
     billing,
     publicBaseUrl: config.publicBaseUrl,
   });
-  await app.register(signupRoutes, { enabled: config.signupEnabled ?? false, kyc, sessions, audit });
+  await app.register(signupRoutes, { enabled: config.signupEnabled ?? false, kyc, sessions, audit, account });
   await app.register(bankNotifyRoutes, { bank });
   await app.register(legalRoutes, {
     operatorName: config.operatorName ?? "ผู้ให้บริการระบบ Bizhub",
@@ -189,6 +199,7 @@ export async function buildApp(config: Config, deps: AppDeps = {}): Promise<Gate
   await app.register(noticeRoutes, { merchants, payments, slips, audit, publicBaseUrl: config.publicBaseUrl });
   await app.register(adminConsoleRoutes, {
     db,
+    account,
     adminToken: config.adminToken,
     merchants,
     payments,
@@ -227,6 +238,7 @@ export async function buildApp(config: Config, deps: AppDeps = {}): Promise<Gate
       },
     ],
     ["webhook delivery", () => webhooks.processDue()],
+    ["email delivery", () => email.processDue()],
   ];
   const runJobs = async () => {
     for (const [name, run] of jobs) {
@@ -238,5 +250,5 @@ export async function buildApp(config: Config, deps: AppDeps = {}): Promise<Gate
     }
   };
 
-  return { app, db, merchants, payments, webhooks, slips, users, audit, bank, maintenance, billing, push, runJobs };
+  return { app, db, merchants, payments, webhooks, slips, users, audit, bank, maintenance, billing, push, account, email, runJobs };
 }

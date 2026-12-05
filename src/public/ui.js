@@ -207,10 +207,34 @@
       h("p",{class:"login-subtitle"},"แพลตฟอร์มชำระเงินและจัดการธุรกิจสำหรับทุกบทบาท"),
       h("label",{class:"f"},"อีเมล / User ID",email),
       h("label",{class:"f"},"รหัสผ่าน",pw),
-      err,btn);
+      err,btn,
+      h("button",{class:"link small login-forgot",type:"button",onclick:()=>forgotView(root,{email:email.value.trim(),onBack:()=>loginView(root,{onSubmit})})},"ลืมรหัสผ่าน?"));
     const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
     root.replaceChildren(h("div",{class:"login-scene"},h("div",{class:"login-shell"},h("div",{class:"login-brand",role:"img","aria-label":"BIZHUB PAY"}),form,
       standalone ? null : h("a",{class:"login-install",href:"/install"},"📲 ติดตั้งแอป BIZHUB PAY ลงมือถือ"))));
+    email.focus();
+  }
+
+  /** Asks for a reset link by email. The answer never says whether the email has an account. */
+  function forgotView(root, { email: prefill, onBack }) {
+    const msg = h("p", { role: "status" });
+    const email = h("input", { type: "email", autocomplete: "username", required: true, placeholder: "อีเมลที่ใช้เข้าสู่ระบบ", value: prefill || "" });
+    const btn = h("button", { class: "btn primary login-submit", type: "submit" }, "ส่งลิงก์ตั้งรหัสผ่านใหม่");
+    const form = h("form", { class: "card login unified-login", onsubmit: async (e) => {
+      e.preventDefault(); btn.disabled = true; msg.className = ""; msg.textContent = "";
+      try {
+        const r = await fetch("/account/api/forgot", { method: "POST", headers: { "content-type": "application/json", "x-requested-with": "bizhub-web" }, body: JSON.stringify({ email: email.value.trim() }) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error?.message || "ส่งไม่สำเร็จ ลองใหม่อีกครั้ง");
+        msg.className = j.email_enabled ? "notice" : "error"; msg.textContent = j.message;
+      } catch (ex) { msg.className = "error"; msg.textContent = ex.message; btn.disabled = false; }
+    } },
+      h("h1", {}, "ลืมรหัสผ่าน"),
+      h("p", { class: "login-subtitle" }, "กรอกอีเมลของคุณ แล้วเราจะส่งลิงก์สำหรับตั้งรหัสผ่านใหม่ไปให้"),
+      h("label", { class: "f" }, "อีเมล", email),
+      msg, btn,
+      h("button", { class: "link small login-forgot", type: "button", onclick: onBack }, "← กลับไปหน้าเข้าสู่ระบบ"));
+    root.replaceChildren(h("div", { class: "login-scene" }, h("div", { class: "login-shell" }, h("div", { class: "login-brand", role: "img", "aria-label": "BIZHUB PAY" }), form)));
     email.focus();
   }
 
@@ -666,7 +690,7 @@
 
   window.UI = {
     h, svg, baht, bahtShort, dt, dayLabel, STATUS, METHOD, statusBadge, toast, copyText, copyField, makeApi,
-    drawer, modal, showSecret, formModal, loginView, changePasswordView, shell, salesChart, paymentTable, openPayment,
+    drawer, modal, showSecret, formModal, loginView, forgotView, changePasswordView, shell, salesChart, paymentTable, openPayment,
     mfaPrompt, mfaSetupRequiredView, twoFactorCard, showRecoveryCodes,
     exportDialog, usersPanel, auditTable, reasonText,
     INVOICE_STATUS, invoiceBadge, periodLabel, planText, chargeLines, invoiceTable,

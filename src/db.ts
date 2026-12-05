@@ -224,6 +224,34 @@ CREATE TABLE IF NOT EXISTS idempotency_keys (
   PRIMARY KEY (merchant_id, key)
 );
 
+CREATE TABLE IF NOT EXISTS email_outbox (
+  id TEXT PRIMARY KEY,
+  to_addr TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  html TEXT NOT NULL,
+  text TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  status TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  next_attempt_at TEXT NOT NULL,
+  last_error TEXT,
+  created_at TEXT NOT NULL,
+  sent_at TEXT
+);
+CREATE INDEX IF NOT EXISTS email_outbox_due ON email_outbox(status, next_attempt_at);
+
+CREATE TABLE IF NOT EXISTS auth_tokens (
+  id TEXT PRIMARY KEY,
+  token_hash TEXT NOT NULL UNIQUE,
+  purpose TEXT NOT NULL,
+  scope TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  used_at TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS auth_tokens_user ON auth_tokens(user_id, purpose);
+
 CREATE TABLE IF NOT EXISTS push_subscriptions (
   id TEXT PRIMARY KEY,
   merchant_id TEXT NOT NULL REFERENCES merchants(id),
@@ -278,6 +306,8 @@ export function openDb(dataDir: string | ":memory:"): Db {
 
 /** Columns added after the first release; added in place to databases created before them. */
 const ADDED_COLUMNS: [table: string, column: string, definition: string][] = [
+  ["merchant_users", "email_verified_at", "TEXT"],
+  ["admin_users", "email_verified_at", "TEXT"],
   ["payments", "slip_attempts", "INTEGER NOT NULL DEFAULT 0"],
   ["payments", "verify_status", "TEXT"],
   ["payments", "verify_reason", "TEXT"],

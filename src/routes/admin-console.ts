@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import type { AccountService } from "../services/account.ts";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { DUMMY_HASH, verifyPassword } from "../auth/passwords.ts";
@@ -61,6 +62,7 @@ export interface AdminConsoleDeps {
   bank: BankService;
   kyc: KycService;
   billing: BillingService;
+  account: AccountService;
 }
 
 /**
@@ -443,6 +445,7 @@ export async function adminConsoleRoutes(app: FastifyInstance, deps: AdminConsol
       const { decision, note } = z.object({ decision: z.enum(["approve", "reject"]), note: z.string().trim().max(500).optional() }).parse(req.body);
       const m = deps.kyc.review(requireMerchant(req.params.id), decision, note || null, req.actor!);
       log(req, decision === "approve" ? "kyc.approved" : "kyc.rejected", m.id, m.id, { note });
+      deps.account.notifyKyc(m, decision, note || null);
       return serializeMerchant(m);
     });
 
@@ -477,6 +480,7 @@ export async function adminConsoleRoutes(app: FastifyInstance, deps: AdminConsol
       const input = newUser(merchantRole).parse(req.body);
       const { user, temporaryPassword } = await users.create("merchant", { ...input, merchantId: m.id });
       log(req, "merchant_user.create", m.id, user.id, { email: user.email, role: user.role });
+      deps.account.invite("merchant", user, m.name);
       return reply.code(201).send({ ...serializeUser(user), temporary_password: temporaryPassword });
     });
 
@@ -602,6 +606,7 @@ export async function adminConsoleRoutes(app: FastifyInstance, deps: AdminConsol
       const input = newUser(adminRole).parse(req.body);
       const { user, temporaryPassword } = await users.create("admin", input);
       log(req, "admin_user.create", null, user.id, { email: user.email, role: user.role });
+      deps.account.invite("admin", user, null);
       return reply.code(201).send({ ...serializeUser(user), temporary_password: temporaryPassword });
     });
 

@@ -417,6 +417,12 @@
         h("span", { class: "status " + ({ draft: "", submitted: "pending", approved: "on", rejected: "off" }[k.status]) },
           { draft: "ยังไม่ได้ส่ง", submitted: "รอตรวจสอบ", approved: "อนุมัติแล้ว", rejected: "ไม่ผ่าน" }[k.status])),
       k.status === "rejected" ? h("div", { class: "notice" }, "เหตุผล: " + (k.note || "-")) : null,
+      S.me.email_enabled && S.me.user.email_verified === false && !locked ? h("div", { class: "notice" },
+        "ยืนยันอีเมลก่อนส่งเอกสาร: กดลิงก์ในอีเมลที่เราส่งให้ตอนสมัคร ",
+        h("button", { class: "link", type: "button", onclick: async (e) => {
+          e.currentTarget.disabled = true;
+          try { await api("/email/verify", { method: "POST", body: {} }); toast("ส่งอีเมลยืนยันใหม่แล้ว"); } catch (ex) { toast(ex.message); e.currentTarget.disabled = false; }
+        } }, "ส่งอีเมลยืนยันอีกครั้ง")) : null,
       k.status === "submitted" ? h("p", { class: "m0 small muted" }, "ส่งเมื่อ " + dt(k.submitted_at) + " · ทีมงานจะแจ้งผลในหน้านี้") : null,
       !locked && res.missing.length ? h("div", {}, h("h3", {}, "ยังขาด"), h("ul", { class: "m0 small" }, res.missing.map((x) => h("li", {}, x)))) : null);
 
@@ -709,6 +715,12 @@
     }
     S.summary = can("payments.view") ? await api("/summary").catch(() => null) : null;
     applyHash();
+    const q = new URLSearchParams(location.search);
+    if (q.has("email_verified")) {
+      toast(q.get("email_verified") === "1" ? "ยืนยันอีเมลเรียบร้อย ✓" : "ลิงก์ยืนยันอีเมลใช้ไม่ได้หรือหมดอายุ ขอใหม่ได้ที่เมนูเปิดรับเงินจริง");
+      if (q.get("email_verified") === "1") S.me.user.email_verified = true;
+      history.replaceState(null, "", location.pathname);
+    }
     go(S.tab);
   }
   /** Notifications link to /dashboard#payments or #review. */
