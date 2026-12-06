@@ -224,6 +224,22 @@ CREATE TABLE IF NOT EXISTS idempotency_keys (
   PRIMARY KEY (merchant_id, key)
 );
 
+CREATE TABLE IF NOT EXISTS refunds (
+  id TEXT PRIMARY KEY,
+  payment_id TEXT NOT NULL REFERENCES payments(id),
+  merchant_id TEXT NOT NULL REFERENCES merchants(id),
+  livemode INTEGER NOT NULL,
+  amount INTEGER NOT NULL CHECK (amount > 0),
+  reason TEXT,
+  kind TEXT NOT NULL,
+  status TEXT NOT NULL,
+  provider_ref TEXT,
+  failure_reason TEXT,
+  created_by TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS refunds_payment ON refunds(payment_id);
+
 CREATE TABLE IF NOT EXISTS email_outbox (
   id TEXT PRIMARY KEY,
   to_addr TEXT NOT NULL,
@@ -330,6 +346,7 @@ const ADDED_COLUMNS: [table: string, column: string, definition: string][] = [
   // How the money was confirmed: card | slip | bank | manual.
   ["payments", "confirmed_by", "TEXT"],
   ["payments", "customer_name", "TEXT"],
+  ["payments", "refunded_amount", "INTEGER NOT NULL DEFAULT 0"],
   ["payments", "slip_precheck", "TEXT"],
   // Public "I have paid" page where customers who transferred by account number upload their slip.
   ["merchants", "notice_enabled", "INTEGER NOT NULL DEFAULT 0"],

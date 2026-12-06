@@ -168,7 +168,10 @@ export class BillingService {
          WHERE merchant_id = ? AND livemode = 1 AND status = 'succeeded' AND paid_at >= ? AND paid_at < ?`,
       )
       .get(merchantId, from, to) as { count: number; volume: number };
-    return { count: r.count, volume: r.volume };
+    const refunded = this.db
+      .prepare("SELECT COALESCE(SUM(amount), 0) AS v FROM refunds WHERE merchant_id = ? AND livemode = 1 AND status = 'succeeded' AND created_at >= ? AND created_at < ?")
+      .get(merchantId, from, to) as { v: number };
+    return { count: r.count, volume: Math.max(0, r.volume - refunded.v) };
   }
 
   /** What the shop would owe for `period` on its current plan (for the dashboard). */

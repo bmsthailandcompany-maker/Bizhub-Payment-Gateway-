@@ -1,3 +1,4 @@
+import { RefundService } from "./services/refunds.ts";
 import { precheckSlip } from "./slip/precheck.ts";
 import { AccountService } from "./services/account.ts";
 import { EmailService, loadEmailConfig } from "./services/email.ts";
@@ -68,6 +69,7 @@ export interface Gateway {
   push: PushService;
   account: AccountService;
   email: EmailService;
+  refunds: RefundService;
   /** Runs one round of background work (expiry sweep + webhook delivery). */
   runJobs(): Promise<void>;
 }
@@ -101,6 +103,7 @@ export async function buildApp(config: Config, deps: AppDeps = {}): Promise<Gate
   });
   const merchants = new MerchantService(db);
   const payments = new PaymentService(db, config, webhooks, { test: new MockCardProvider(), live: liveCard });
+  const refunds = new RefundService(db, payments, webhooks);
   const slips = new SlipService(db, payments, merchants, { test: new MockSlipVerifier(), live: liveSlip },
     config.slipPrecheck === false ? null : deps.slipPrecheck ?? precheckSlip);
   const users = new UserService(db);
@@ -172,7 +175,7 @@ export async function buildApp(config: Config, deps: AppDeps = {}): Promise<Gate
 
   app.get("/health", async () => ({ ok: true }));
   app.get("/", async (_req, reply) => reply.redirect("/dashboard"));
-  await app.register(merchantApiRoutes, { merchants, payments, slips, pos });
+  await app.register(merchantApiRoutes, { merchants, payments, slips, pos, refunds });
   await app.register(adminRoutes, { db, adminToken: config.adminToken, merchants, payments });
   await app.register(assetRoutes);
   await app.register(pwaRoutes);
@@ -180,6 +183,7 @@ export async function buildApp(config: Config, deps: AppDeps = {}): Promise<Gate
   await app.register(accountRoutes, { account });
   await app.register(dashboardRoutes, {
     db,
+    refunds,
     account,
     push,
     merchants,
@@ -254,5 +258,5 @@ export async function buildApp(config: Config, deps: AppDeps = {}): Promise<Gate
     }
   };
 
-  return { app, db, merchants, payments, webhooks, slips, users, audit, bank, maintenance, billing, push, account, email, runJobs };
+  return { app, db, merchants, payments, webhooks, slips, users, audit, bank, maintenance, billing, push, account, email, refunds, runJobs };
 }

@@ -8,6 +8,7 @@ import { type BankService, serializeConnection } from "../services/bank.ts";
 import type { BillingService } from "../services/billing.ts";
 import { PUSH_EVENTS, type PushService } from "../services/push.ts";
 import type { AccountService } from "../services/account.ts";
+import { type RefundService, serializeRefund } from "../services/refunds.ts";
 import { INVOICE_DOC_CSP, renderInvoiceDocument } from "./invoice-document.ts";
 import { KYC_DOCUMENT_KINDS, type KycDocumentKind, kycMissing, type KycService } from "../services/kyc.ts";
 import { MAX_EXPORT_ROWS, paymentExportTable } from "../services/export.ts";
@@ -60,6 +61,7 @@ export interface DashboardDeps {
   billing: BillingService;
   push: PushService;
   account: AccountService;
+  refunds: RefundService;
   publicBaseUrl: string;
 }
 
@@ -69,7 +71,7 @@ export interface DashboardDeps {
  * secret key also works and acts as the owner.
  */
 export async function dashboardRoutes(app: FastifyInstance, deps: DashboardDeps) {
-  const { db, merchants, payments, slips, users, sessions, audit, limiter, bank, kyc, billing, push, account } = deps;
+  const { db, merchants, payments, slips, users, sessions, audit, limiter, bank, kyc, billing, push, account, refunds } = deps;
 
   app.get("/dashboard", async (_req, reply) => pageHeaders(reply).send(appShell("Bizhub Dashboard", "dashboard.js")));
 
@@ -378,6 +380,17 @@ export async function dashboardRoutes(app: FastifyInstance, deps: DashboardDeps)
       const slip = payments.readSlip(own(req, req.params.id));
       if (!slip) throw new PaymentError(404, "not_found", "No slip uploaded for this payment");
       return reply.type(slip.mime).header("Cache-Control", "private, no-store").send(slip.data);
+    });
+
+    api.get<{ Params: { id: string } }>("/dashboard/api/payments/:id/refunds", { preHandler: need("payments.view") }, async (req) => ({
+      object: "list",
+      data: refunds.list(own(req, req.params.id).id).map(serializeRefund),
+    }));
+    api.post<{ Params: { id: string } }>("/dashboard/api/payments/:id/refunds", { preHandler: need("payments.refund") }, async (req, reply) => {
+      const body = z.object({ amount: z.number().int().min(1).optional(), reason: z.string().trim().max(255).optional() }).parse(req.body ?? {});
+      const r = await refunds.create(own(req, req.params.id), body, req.actor!.name);
+      log(req, "payment.refund", r.payment_id, { amount: r.amount, kind: r.kind, reason: r.reason });
+      return reply.code(201).send(serializeRefund(r));
     });
 
     api.post<{ Params: { id: string } }>("/dashboard/api/payments/:id/approve", { preHandler: need("payments.review") }, async (req) => {

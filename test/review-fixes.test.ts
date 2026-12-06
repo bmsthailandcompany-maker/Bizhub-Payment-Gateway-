@@ -31,6 +31,9 @@ function setPast(id: string, column = "expires_at") {
 
 /** A live card provider whose answers the test scripts. */
 class ScriptedCards implements CardProvider {
+  async refund(): Promise<string> {
+    return "rf_scripted";
+  }
   readonly name = "scripted";
   calls: CardChargeRequest[] = [];
   onCharge: (req: CardChargeRequest) => Promise<CardChargeResult> = async () => ({ status: "succeeded", providerRef: "ch_1" });

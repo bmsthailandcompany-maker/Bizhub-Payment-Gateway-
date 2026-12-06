@@ -361,6 +361,19 @@ curl -X POST http://localhost:3000/v1/payments \
 | `POST` | `/v1/payments/:id/simulate` | (เฉพาะ test key) จำลองผล `{"status": "succeeded"}` |
 | `GET` | `/v1/merchant` | ข้อมูลร้าน + `webhook_secret` |
 
+### คืนเงิน
+
+```bash
+curl -X POST https://pay.example.com/v1/payments/pay_xxx/refunds \
+  -H "Authorization: Bearer sk_live_xxx" -H "Content-Type: application/json" \
+  -d '{"amount": 5000, "reason": "ลูกค้ายกเลิก"}'     # ไม่ใส่ amount = คืนยอดที่เหลือทั้งหมด
+```
+
+- คืนได้หลายครั้ง (บางส่วน) แต่รวมแล้วไม่เกินยอดที่ชำระ; รายการยังเป็น `succeeded` พร้อม `refunded_amount` และ `refund_status` (`none` / `partial` / `full`)
+- **บัตร**: คืนเงินผ่านผู้ให้บริการบัตรจริง ถ้าไม่สำเร็จยอดจะไม่ถูกหัก
+- **PromptPay / โอนเงิน**: เงินเข้าบัญชีร้านโดยตรง ร้านต้องโอนคืนลูกค้าเอง ระบบบันทึกการคืนไว้ (`kind: "manual"`)
+- ส่ง webhook `payment.refunded`; ใน Dashboard ปุ่ม "คืนเงิน" ใช้ได้เฉพาะเจ้าของร้านและผู้จัดการ; ค่าธรรมเนียม % ในแพ็กเกจคิดจากยอดหลังหักคืนเงินของเดือนนั้น
+
 ### สถานะ
 
 ```

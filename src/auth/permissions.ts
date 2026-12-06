@@ -5,6 +5,7 @@ export const MERCHANT_PERMISSIONS = [
   "payments.review", // approve / reject slips
   "payments.cancel",
   "payments.export",
+  "payments.refund", // give money back on a paid payment
   "settings.view",
   "webhooks.secret",
   "users.manage",
@@ -18,7 +19,7 @@ export const MERCHANT_ROLES = {
   owner: { label: "เจ้าของร้าน", permissions: [...MERCHANT_PERMISSIONS] },
   manager: {
     label: "ผู้จัดการ",
-    permissions: ["payments.view", "payments.create", "payments.review", "payments.cancel", "payments.export", "settings.view", "audit.view", "billing.view"],
+    permissions: ["payments.view", "payments.create", "payments.review", "payments.cancel", "payments.export", "payments.refund", "settings.view", "audit.view", "billing.view"],
   },
   cashier: { label: "แคชเชียร์", permissions: ["payments.view", "payments.create", "payments.review"] },
   accountant: { label: "ฝ่ายบัญชี", permissions: ["payments.view", "payments.export", "billing.view"] },
