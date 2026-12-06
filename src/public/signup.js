@@ -28,7 +28,7 @@
     field("phone", "เบอร์โทร", { type: "tel", required: true, autocomplete: "tel", placeholder: "0812345678" }),
     field("password", "รหัสผ่าน", { type: "password", required: true, autocomplete: "new-password" }, "ตั้งรหัสผ่านที่คาดเดายากตามข้อกำหนดความปลอดภัย"),
     field("password2", "ยืนยันรหัสผ่าน", { type: "password", required: true, autocomplete: "new-password" }),
-    h("label", { class: "check" }, terms, h("span", {}, "ยอมรับเงื่อนไขการใช้บริการ และ ", h("a", { href: "/privacy", target: "_blank", rel: "noopener" }, "นโยบายความเป็นส่วนตัว"))),
+    h("label", { class: "check" }, terms, h("span", {}, "ยอมรับ ", h("a", { href: "/terms", target: "_blank", rel: "noopener" }, "เงื่อนไขการใช้บริการ"), " และ ", h("a", { href: "/privacy", target: "_blank", rel: "noopener" }, "นโยบายความเป็นส่วนตัว"))),
     err, h("div", { class: "row" }, btn, h("span", { class: "spacer" }), h("a", { class: "small", href: "/dashboard" }, "มีบัญชีอยู่แล้ว? เข้าสู่ระบบ")));
   root.replaceChildren(h("div", { class: "wrap" }, form));
 })();

@@ -10,7 +10,8 @@ import { putObject, type S3Config } from "./s3.ts";
  * than needed). The bank's transaction reference stays, so duplicate-slip protection still works.
  */
 export class MaintenanceService {
-  private lastBackupAt = 0;
+  /** When the newest backup was written (ms), 0 when there is none. */
+  lastBackupAt = 0;
   /** Database backups written locally but not yet copied off-site (retried each run). */
   private pendingOffsite = new Set<string>();
   lastOffsiteError: string | null = null;

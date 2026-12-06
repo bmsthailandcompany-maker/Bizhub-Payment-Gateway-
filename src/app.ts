@@ -1,3 +1,5 @@
+import { HealthService } from "./services/health.ts";
+import { statusRoutes } from "./routes/status.ts";
 import { RefundService } from "./services/refunds.ts";
 import { precheckSlip } from "./slip/precheck.ts";
 import { AccountService } from "./services/account.ts";
@@ -70,6 +72,7 @@ export interface Gateway {
   account: AccountService;
   email: EmailService;
   refunds: RefundService;
+  health: HealthService;
   /** Runs one round of background work (expiry sweep + webhook delivery). */
   runJobs(): Promise<void>;
 }
@@ -131,6 +134,15 @@ export async function buildApp(config: Config, deps: AppDeps = {}): Promise<Gate
     offsite: config.offsiteBackup ?? null,
     fetchImpl,
   });
+  const health = new HealthService(db, {
+    dataDir: config.dataDir,
+    backupIntervalHours: config.backupIntervalHours ?? 0,
+    workerIntervalMs: config.workerIntervalMs,
+    // OPS_ALERT_EMAIL (comma separated), otherwise every active top-level admin.
+    alertTo: () => config.opsAlertEmails?.length
+      ? config.opsAlertEmails
+      : (db.prepare("SELECT email FROM admin_users WHERE role = 'superadmin' AND active = 1").all() as { email: string }[]).map((r) => r.email),
+  }, maintenance, email);
 
   const app = Fastify({
     logger: deps.logger ?? true,
@@ -181,6 +193,7 @@ export async function buildApp(config: Config, deps: AppDeps = {}): Promise<Gate
   await app.register(pwaRoutes);
   await app.register(installRoutes);
   await app.register(accountRoutes, { account });
+  await app.register(statusRoutes, { health });
   await app.register(dashboardRoutes, {
     db,
     refunds,
@@ -247,6 +260,7 @@ export async function buildApp(config: Config, deps: AppDeps = {}): Promise<Gate
     ],
     ["webhook delivery", () => webhooks.processDue()],
     ["email delivery", () => email.processDue()],
+    ["health watch", () => { health.watch(); }],
   ];
   const runJobs = async () => {
     for (const [name, run] of jobs) {
@@ -256,7 +270,8 @@ export async function buildApp(config: Config, deps: AppDeps = {}): Promise<Gate
         app.log.error({ err, job: name }, "background job failed; the other jobs still ran");
       }
     }
+    health.jobsRan();
   };
 
-  return { app, db, merchants, payments, webhooks, slips, users, audit, bank, maintenance, billing, push, account, email, refunds, runJobs };
+  return { app, db, merchants, payments, webhooks, slips, users, audit, bank, maintenance, billing, push, account, email, refunds, health, runJobs };
 }
