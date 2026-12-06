@@ -480,3 +480,12 @@ test/                    ชุดทดสอบ (node:test)
 - สมัครผู้ให้บริการตรวจสลิปและตั้ง `SLIP_VERIFIER` เพื่อเปิดการยืนยันอัตโนมัติในโหมด live
 - ลูกค้าที่จ่าย PromptPay แล้วไม่แนบสลิป ระบบจะยังไม่รู้ว่าจ่ายแล้ว ถ้าต้องการยืนยันโดยไม่ต้องใช้สลิปเลย ต้องใช้ API แจ้งยอดเข้าของธนาคาร (เช่น KBank / SCB Open API) ซึ่งต้องทำสัญญากับธนาคาร
 - การรับเงินแทนร้านค้า (พักเงินไว้ที่เกตเวย์) อาจต้องได้รับอนุญาตจาก ธปท. ระบบนี้จึงออกแบบให้เงินเข้าบัญชีร้านค้าโดยตรง
+
+## Website, API docs and integrations
+
+- `/` — public sales page (features, pricing from active plans, FAQ). The dashboard stays at `/dashboard`.
+- `/docs` — API reference in Thai: keys and test mode, payments, refunds, webhooks with signature checks (Node, PHP, Python), idempotency, errors, POS.
+- `/js/bizhubpay.js` — payment button. Create the payment on your server, then
+  `<div data-bizhubpay-checkout="<checkout_url>"></div><script src="https://<host>/js/bizhubpay.js" async></script>`.
+  It opens checkout in a popup and fires `bizhubpay:succeeded` / `bizhubpay:closed` etc. on the page (confirm by webhook before fulfilling).
+- `/downloads/bizhubpay-woocommerce.zip` — WooCommerce plugin (source in `integrations/woocommerce/`). Webhook URL: `https://<shop>/?wc-api=bizhubpay`.

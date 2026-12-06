@@ -10,6 +10,7 @@ RUN npm ci --omit=dev && npm cache clean --force
 COPY tsconfig.json ./
 COPY src ./src
 COPY scripts ./scripts
+COPY integrations ./integrations
 
 # The database, slip images and backups live here; mount a volume so they survive upgrades.
 RUN mkdir -p /data && chown node:node /data

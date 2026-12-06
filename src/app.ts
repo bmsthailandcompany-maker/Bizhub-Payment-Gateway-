@@ -1,3 +1,6 @@
+import { siteRoutes } from "./routes/site.ts";
+import { docsRoutes } from "./routes/docs.ts";
+import { downloadRoutes } from "./routes/downloads.ts";
 import { HealthService } from "./services/health.ts";
 import { statusRoutes } from "./routes/status.ts";
 import { RefundService } from "./services/refunds.ts";
@@ -186,7 +189,6 @@ export async function buildApp(config: Config, deps: AppDeps = {}): Promise<Gate
   });
 
   app.get("/health", async () => ({ ok: true }));
-  app.get("/", async (_req, reply) => reply.redirect("/dashboard"));
   await app.register(merchantApiRoutes, { merchants, payments, slips, pos, refunds });
   await app.register(adminRoutes, { db, adminToken: config.adminToken, merchants, payments });
   await app.register(assetRoutes);
@@ -194,6 +196,10 @@ export async function buildApp(config: Config, deps: AppDeps = {}): Promise<Gate
   await app.register(installRoutes);
   await app.register(accountRoutes, { account });
   await app.register(statusRoutes, { health });
+  const site = { billing, signupEnabled: config.signupEnabled ?? false, contact: config.operatorContact ?? null, operatorName: config.operatorName ?? "BIZHUB PAY", publicBaseUrl: config.publicBaseUrl };
+  await app.register(siteRoutes, site);
+  await app.register(docsRoutes, { ...site, publicBaseUrl: config.publicBaseUrl });
+  await app.register(downloadRoutes);
   await app.register(dashboardRoutes, {
     db,
     refunds,
