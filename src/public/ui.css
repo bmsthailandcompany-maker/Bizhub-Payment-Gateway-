@@ -739,3 +739,4 @@ header.top .profile-shortcut:hover,header.top .profile-shortcut:focus-visible {b
 .pc.warn .pc-ico { background:var(--warn, #b54708); }
 .pc.warn { color:var(--warn, #b54708); }
 .pc.na .pc-ico { background:#98a2b3; }
+.refunds { padding:14px 16px; display:grid; gap:8px; }

@@ -1,3 +1,9 @@
+import { siteRoutes } from "./routes/site.ts";
+import { docsRoutes } from "./routes/docs.ts";
+import { downloadRoutes } from "./routes/downloads.ts";
+import { HealthService } from "./services/health.ts";
+import { statusRoutes } from "./routes/status.ts";
+import { RefundService } from "./services/refunds.ts";
 import { precheckSlip } from "./slip/precheck.ts";
 import { AccountService } from "./services/account.ts";
 import { EmailService, loadEmailConfig } from "./services/email.ts";
@@ -68,6 +74,8 @@ export interface Gateway {
   push: PushService;
   account: AccountService;
   email: EmailService;
+  refunds: RefundService;
+  health: HealthService;
   /** Runs one round of background work (expiry sweep + webhook delivery). */
   runJobs(): Promise<void>;
 }
@@ -101,6 +109,7 @@ export async function buildApp(config: Config, deps: AppDeps = {}): Promise<Gate
   });
   const merchants = new MerchantService(db);
   const payments = new PaymentService(db, config, webhooks, { test: new MockCardProvider(), live: liveCard });
+  const refunds = new RefundService(db, payments, webhooks);
   const slips = new SlipService(db, payments, merchants, { test: new MockSlipVerifier(), live: liveSlip },
     config.slipPrecheck === false ? null : deps.slipPrecheck ?? precheckSlip);
   const users = new UserService(db);
@@ -128,6 +137,15 @@ export async function buildApp(config: Config, deps: AppDeps = {}): Promise<Gate
     offsite: config.offsiteBackup ?? null,
     fetchImpl,
   });
+  const health = new HealthService(db, {
+    dataDir: config.dataDir,
+    backupIntervalHours: config.backupIntervalHours ?? 0,
+    workerIntervalMs: config.workerIntervalMs,
+    // OPS_ALERT_EMAIL (comma separated), otherwise every active top-level admin.
+    alertTo: () => config.opsAlertEmails?.length
+      ? config.opsAlertEmails
+      : (db.prepare("SELECT email FROM admin_users WHERE role = 'superadmin' AND active = 1").all() as { email: string }[]).map((r) => r.email),
+  }, maintenance, email);
 
   const app = Fastify({
     logger: deps.logger ?? true,
@@ -171,15 +189,20 @@ export async function buildApp(config: Config, deps: AppDeps = {}): Promise<Gate
   });
 
   app.get("/health", async () => ({ ok: true }));
-  app.get("/", async (_req, reply) => reply.redirect("/dashboard"));
-  await app.register(merchantApiRoutes, { merchants, payments, slips, pos });
+  await app.register(merchantApiRoutes, { merchants, payments, slips, pos, refunds });
   await app.register(adminRoutes, { db, adminToken: config.adminToken, merchants, payments });
   await app.register(assetRoutes);
   await app.register(pwaRoutes);
   await app.register(installRoutes);
   await app.register(accountRoutes, { account });
+  await app.register(statusRoutes, { health });
+  const site = { billing, signupEnabled: config.signupEnabled ?? false, contact: config.operatorContact ?? null, operatorName: config.operatorName ?? "BIZHUB PAY", publicBaseUrl: config.publicBaseUrl };
+  await app.register(siteRoutes, site);
+  await app.register(docsRoutes, { ...site, publicBaseUrl: config.publicBaseUrl });
+  await app.register(downloadRoutes);
   await app.register(dashboardRoutes, {
     db,
+    refunds,
     account,
     push,
     merchants,
@@ -243,6 +266,7 @@ export async function buildApp(config: Config, deps: AppDeps = {}): Promise<Gate
     ],
     ["webhook delivery", () => webhooks.processDue()],
     ["email delivery", () => email.processDue()],
+    ["health watch", () => { health.watch(); }],
   ];
   const runJobs = async () => {
     for (const [name, run] of jobs) {
@@ -252,7 +276,8 @@ export async function buildApp(config: Config, deps: AppDeps = {}): Promise<Gate
         app.log.error({ err, job: name }, "background job failed; the other jobs still ran");
       }
     }
+    health.jobsRan();
   };
 
-  return { app, db, merchants, payments, webhooks, slips, users, audit, bank, maintenance, billing, push, account, email, runJobs };
+  return { app, db, merchants, payments, webhooks, slips, users, audit, bank, maintenance, billing, push, account, email, refunds, health, runJobs };
 }

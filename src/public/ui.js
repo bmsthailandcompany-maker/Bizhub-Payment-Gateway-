@@ -62,7 +62,7 @@
   const reasonText = (r) => (r && (REASON[r] || r)) || "";
   const ACTIONS = {
     "auth.login": "เข้าสู่ระบบ", "auth.login_failed": "เข้าสู่ระบบไม่สำเร็จ", "admin.login": "เข้าสู่ระบบแอดมิน", "admin.login_failed": "เข้าสู่ระบบแอดมินไม่สำเร็จ",
-    "payment.create": "สร้างลิงก์ชำระเงิน", "payment.approve": "ยืนยันรับเงิน", "payment.reject": "ปฏิเสธสลิป", "payment.cancel": "ยกเลิกรายการ",
+    "payment.create": "สร้างลิงก์ชำระเงิน", "payment.approve": "ยืนยันรับเงิน", "payment.reject": "ปฏิเสธสลิป", "payment.cancel": "ยกเลิกรายการ", "payment.refund": "คืนเงิน",
     "payments.export": "ส่งออกรายการ", "user.create": "เพิ่มพนักงาน", "user.update": "แก้ไขพนักงาน", "user.reset_password": "รีเซ็ตรหัสผ่านพนักงาน",
     "user.password_changed": "เปลี่ยนรหัสผ่าน", "merchant.create": "สร้างร้านค้า", "merchant.update": "แก้ไขร้านค้า", "merchant.rotate_keys": "ออก API key ใหม่",
     "merchant.rotate_webhook_secret": "เปลี่ยน webhook secret", "merchant_user.create": "เพิ่มบัญชีร้านค้า", "merchant_user.update": "แก้ไขบัญชีร้านค้า",
@@ -478,6 +478,22 @@
   }
 
   /** Payment detail drawer. caps: {review, cancel}; onChange runs after an action succeeds. */
+  /** Full or partial refund. Card: sent back through the card provider. Others: the shop transfers it back itself. */
+  function refundDialog(api, path, p, left, onDone) {
+    const manual = p.method !== "card";
+    formModal("คืนเงิน", [
+      { name: "amount", label: `จำนวนเงินที่คืน (บาท) · สูงสุด ${baht(left)}`, type: "number", value: (left / 100).toFixed(2), required: true },
+      { name: "reason", label: "เหตุผล (ลูกค้าและระบบของร้านจะเห็น)", value: "", placeholder: "เช่น ลูกค้ายกเลิกคำสั่งซื้อ" },
+      ...(manual ? [{ name: "confirm", label: "ร้านโอนเงินคืนลูกค้าแล้ว (ระบบไม่ได้ถือเงิน จึงบันทึกการคืนให้เท่านั้น)", type: "checkbox", value: false }] : []),
+    ], manual ? "บันทึกการคืนเงิน" : "คืนเงินเข้าบัตร", async (v, m) => {
+      const amount = Math.round(Number(String(v.amount).replace(/,/g, "")) * 100);
+      if (!Number.isInteger(amount) || amount < 1 || amount > left) throw new Error(`กรอกยอดระหว่าง ฿0.01 ถึง ${baht(left)}`);
+      if (manual && !v.confirm) throw new Error("โอนเงินคืนลูกค้าก่อน แล้วติ๊กยืนยัน");
+      await api(path + "/refunds", { method: "POST", body: { amount, reason: v.reason || undefined } });
+      m.close(); toast("บันทึกการคืนเงินแล้ว"); await onDone();
+    });
+  }
+
   /** What the free pre-check read from the slip, as a checklist for the person approving it. */
   function precheckList(r, p) {
     const row = (state, text) => h("li", { class: "pc " + state }, h("span", { class: "pc-ico", "aria-hidden": "true" }, { ok: "✓", warn: "!", na: "–" }[state]), text);
@@ -526,6 +542,10 @@
       if (caps.review && p.status === "awaiting_review") {
         actions.push(act("ปฏิเสธสลิป", "bad", "reject", () => { const r = prompt("เหตุผลที่ปฏิเสธ (ลูกค้าและระบบของร้านจะเห็น)", "ไม่พบยอดเงินเข้า"); return r === null ? null : { reason: r.slice(0, 255) || "rejected" }; }));
       }
+      const left = p.amount - (p.refunded_amount || 0);
+      if (caps.refund && p.status === "succeeded" && left > 0) {
+        actions.push(h("button", { class: "btn", type: "button", onclick: () => refundDialog(api, path, p, left, async () => { await render(); onChange && onChange(); }) }, "คืนเงิน"));
+      }
       if (caps.cancel && p.status === "pending") actions.push(act("ยกเลิกรายการ", "bad", "cancel", () => (confirm("ยกเลิกรายการนี้? ลูกค้าจะชำระไม่ได้อีก") ? {} : null)));
       if (actions.length) kids.push(h("div", { class: "actions" }, actions));
       kids.push(h("dl", { class: "kv" },
@@ -540,6 +560,13 @@
         h("dt", {}, p.status === "succeeded" ? "ชำระเมื่อ" : "หมดอายุ"), h("dd", {}, dt(p.status === "succeeded" ? p.paid_at : p.expires_at)),
         p.failure_reason ? [h("dt", {}, "เหตุผล"), h("dd", {}, reasonText(p.failure_reason))] : null));
       if (p.status === "pending") kids.push(h("div", {}, h("h3", {}, "ลิงก์ชำระเงิน"), copyField(p.checkout_url)));
+      if (p.refunded_amount) {
+        const box = h("div", { class: "card refunds" }, h("h3", { class: "m0" }, p.refund_status === "full" ? "คืนเงินเต็มจำนวนแล้ว" : "คืนเงินบางส่วนแล้ว " + baht(p.refunded_amount)));
+        kids.push(box);
+        api(path + "/refunds").then((r) => box.append(h("ul", { class: "pc-list" }, r.data.map((x) =>
+          h("li", { class: "pc " + (x.status === "succeeded" ? "ok" : "warn") }, h("span", { class: "pc-ico", "aria-hidden": "true" }, x.status === "succeeded" ? "✓" : "!"),
+            `${baht(x.amount)} · ${dt(x.created_at)} · ${x.kind === "card" ? "คืนเข้าบัตร" : "ร้านโอนคืนเอง"}${x.reason ? " · " + x.reason : ""}${x.created_by ? " · โดย " + x.created_by : ""}${x.status === "failed" ? " · ไม่สำเร็จ" : ""}`))))).catch(() => {});
+      }
       if (p.has_slip) {
         const slipBox = h("div", {}, h("h3", {}, "สลิป"), h("p", { class: "muted small" }, "กำลังโหลดสลิป…"));
         kids.push(slipBox);

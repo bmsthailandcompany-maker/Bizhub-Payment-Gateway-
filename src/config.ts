@@ -11,6 +11,8 @@ export interface Config {
   /** Provider used to verify transfer slips for live payments; null means slips go to manual review. */
   /** Read slips (QR + OCR) for staff when no verification provider is set. Default on. */
   slipPrecheck?: boolean;
+  /** Where operator alerts go (OPS_ALERT_EMAIL, comma separated); empty = every top-level admin. */
+  opsAlertEmails?: string[];
   slipVerifier:
     | { provider: "easyslip"; apiKey: string; baseUrl?: string }
     | { provider: "slipok"; branchId: string; apiKey: string }
@@ -54,6 +56,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   return {
     slipVerifier: loadSlipVerifier(env),
     slipPrecheck: env.SLIP_PRECHECK !== "false",
+    opsAlertEmails: (env.OPS_ALERT_EMAIL ?? "").split(",").map((s) => s.trim()).filter(Boolean),
     port: Number(env.PORT ?? 3000),
     publicBaseUrl: (env.PUBLIC_BASE_URL ?? "http://localhost:3000").replace(/\/+$/, ""),
     adminToken,

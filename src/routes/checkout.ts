@@ -49,7 +49,7 @@ export async function checkoutRoutes(
 
   app.get<{ Params: { id: string } }>("/checkout/:id/status", async (req, reply) => {
     const p = load(req.params.id);
-    reply.header("Cache-Control", "no-store");
+    reply.header("Cache-Control", "no-store").header("Access-Control-Allow-Origin", "*");
     return { id: p.id, status: p.status };
   });
 

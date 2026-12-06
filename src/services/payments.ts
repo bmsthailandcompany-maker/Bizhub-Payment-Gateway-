@@ -26,6 +26,8 @@ export interface PaymentRow {
   reference: string | null;
   /** Who is paying, as the shop registered them (compared with the sender name on the slip). */
   customer_name: string | null;
+  /** Satang already given back (sum of succeeded refunds). */
+  refunded_amount: number;
   /** JSON PrecheckReport from reading the slip's QR and text, when there is no verification provider. */
   slip_precheck: string | null;
   description: string | null;
@@ -461,7 +463,7 @@ export class PaymentService {
     return { mime: p.slip_mime, data: fs.readFileSync(path.join(this.slipDir, path.basename(p.slip_path))) };
   }
 
-  private cardProviderFor(p: PaymentRow): CardProvider {
+  cardProviderFor(p: PaymentRow): CardProvider {
     const provider = p.livemode === 1 ? this.cardProviders.live : this.cardProviders.test;
     if (!provider) throw new PaymentError(400, "method_unavailable", "Card payments are not configured");
     return provider;
@@ -627,6 +629,8 @@ export class PaymentService {
         : null,
       payment_code: p.ref_code,
       customer_name: p.customer_name,
+      refunded_amount: p.refunded_amount ?? 0,
+      refund_status: !p.refunded_amount ? "none" : p.refunded_amount >= p.amount ? "full" : "partial",
       slip_precheck: p.slip_precheck ? JSON.parse(p.slip_precheck) : null,
       confirmed_by: p.confirmed_by,
       has_slip: p.slip_path !== null,

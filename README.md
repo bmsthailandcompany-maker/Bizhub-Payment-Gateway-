@@ -264,6 +264,12 @@ Bizhub-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256(รหัสลับ, "<
 - **ความปลอดภัย:** ลิงก์เก็บเป็น hash ใช้ครั้งเดียว ลิงก์ใหม่ทำให้ลิงก์เก่าใช้ไม่ได้, หน้าลืมรหัสผ่านตอบเหมือนกันทุกอีเมลจึงไม่บอกว่ามีบัญชีหรือไม่, ตั้งรหัสผ่านใหม่แล้วออกจากระบบทุกเครื่อง, การขอลิงก์บ่อยถูกจำกัดแยกจากการล็อกอิน
 - **ส่งไม่สำเร็จ:** เก็บในคิว (`email_outbox`) แล้วลองใหม่ 1, 5, 15, 60 นาที, 3 และ 12 ชั่วโมง; อีเมลที่ส่งแล้วถูกลบหลัง 7 วันเพราะมีลิงก์เข้าระบบ
 
+## สถานะระบบและการแจ้งเตือนเมื่อมีปัญหา
+
+- **`/status`**: หน้าสถานะสาธารณะ (ระบบรับชำระเงิน, งานเบื้องหลัง, อีเมล, การสำรองข้อมูล) และ `/status.json` สำหรับเครื่องมือ monitor ไม่แสดงรายละเอียดภายใน
+- **แจ้งเตือนทางอีเมล**: ระบบตรวจทุก 1 นาที ถ้าฐานข้อมูลอ่านไม่ได้, ดิสก์เหลือน้อยกว่า 10%, ไม่ได้สำรองข้อมูลเกินกำหนด, ส่งไฟล์สำรองไปเก็บนอกเครื่องไม่สำเร็จ, งานเบื้องหลังหยุด, อีเมลส่งไม่ออก หรือ webhook ล้มเหลวพร้อมกันหลายร้าน จะส่งอีเมลถึง `OPS_ALERT_EMAIL` (หรือแอดมินผู้ดูแลสูงสุดทุกคน) และแจ้งอีกครั้งเมื่อกลับมาปกติ (ไม่ส่งซ้ำภายใน 6 ชั่วโมง)
+- **เซิร์ฟเวอร์ล่มทั้งเครื่อง** แจ้งตัวเองไม่ได้: ตั้ง uptime monitor ภายนอก (เช่น UptimeRobot / Better Stack แพ็กเกจฟรี) ให้เรียก `https://<โดเมน>/health` ทุก 1–5 นาที แล้วแจ้งเตือนทางอีเมลหรือ LINE
+
 ## การแจ้งเตือนบนมือถือ (Web Push)
 
 พนักงานร้านเปิดได้เองที่ **ตั้งค่า → การแจ้งเตือน** แล้วเลือกว่าจะให้เตือนเรื่องไหน:
@@ -360,6 +366,19 @@ curl -X POST http://localhost:3000/v1/payments \
 | `POST` | `/v1/payments/:id/cancel` | ยกเลิกรายการที่ยังไม่จ่าย |
 | `POST` | `/v1/payments/:id/simulate` | (เฉพาะ test key) จำลองผล `{"status": "succeeded"}` |
 | `GET` | `/v1/merchant` | ข้อมูลร้าน + `webhook_secret` |
+
+### คืนเงิน
+
+```bash
+curl -X POST https://pay.example.com/v1/payments/pay_xxx/refunds \
+  -H "Authorization: Bearer sk_live_xxx" -H "Content-Type: application/json" \
+  -d '{"amount": 5000, "reason": "ลูกค้ายกเลิก"}'     # ไม่ใส่ amount = คืนยอดที่เหลือทั้งหมด
+```
+
+- คืนได้หลายครั้ง (บางส่วน) แต่รวมแล้วไม่เกินยอดที่ชำระ; รายการยังเป็น `succeeded` พร้อม `refunded_amount` และ `refund_status` (`none` / `partial` / `full`)
+- **บัตร**: คืนเงินผ่านผู้ให้บริการบัตรจริง ถ้าไม่สำเร็จยอดจะไม่ถูกหัก
+- **PromptPay / โอนเงิน**: เงินเข้าบัญชีร้านโดยตรง ร้านต้องโอนคืนลูกค้าเอง ระบบบันทึกการคืนไว้ (`kind: "manual"`)
+- ส่ง webhook `payment.refunded`; ใน Dashboard ปุ่ม "คืนเงิน" ใช้ได้เฉพาะเจ้าของร้านและผู้จัดการ; ค่าธรรมเนียม % ในแพ็กเกจคิดจากยอดหลังหักคืนเงินของเดือนนั้น
 
 ### สถานะ
 
@@ -461,3 +480,12 @@ test/                    ชุดทดสอบ (node:test)
 - สมัครผู้ให้บริการตรวจสลิปและตั้ง `SLIP_VERIFIER` เพื่อเปิดการยืนยันอัตโนมัติในโหมด live
 - ลูกค้าที่จ่าย PromptPay แล้วไม่แนบสลิป ระบบจะยังไม่รู้ว่าจ่ายแล้ว ถ้าต้องการยืนยันโดยไม่ต้องใช้สลิปเลย ต้องใช้ API แจ้งยอดเข้าของธนาคาร (เช่น KBank / SCB Open API) ซึ่งต้องทำสัญญากับธนาคาร
 - การรับเงินแทนร้านค้า (พักเงินไว้ที่เกตเวย์) อาจต้องได้รับอนุญาตจาก ธปท. ระบบนี้จึงออกแบบให้เงินเข้าบัญชีร้านค้าโดยตรง
+
+## Website, API docs and integrations
+
+- `/` — public sales page (features, pricing from active plans, FAQ). The dashboard stays at `/dashboard`.
+- `/docs` — API reference in Thai: keys and test mode, payments, refunds, webhooks with signature checks (Node, PHP, Python), idempotency, errors, POS.
+- `/js/bizhubpay.js` — payment button. Create the payment on your server, then
+  `<div data-bizhubpay-checkout="<checkout_url>"></div><script src="https://<host>/js/bizhubpay.js" async></script>`.
+  It opens checkout in a popup and fires `bizhubpay:succeeded` / `bizhubpay:closed` etc. on the page (confirm by webhook before fulfilling).
+- `/downloads/bizhubpay-woocommerce.zip` — WooCommerce plugin (source in `integrations/woocommerce/`). Webhook URL: `https://<shop>/?wc-api=bizhubpay`.

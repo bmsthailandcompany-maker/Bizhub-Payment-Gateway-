@@ -64,7 +64,7 @@
   }
 
   const openPayment = (id) => UI.openPayment(api, id, {
-    caps: { review: can("payments.review"), cancel: can("payments.cancel") },
+    caps: { review: can("payments.review"), cancel: can("payments.cancel"), refund: can("payments.refund") },
     onChange: () => { if (S.tab === "overview") viewOverview(); else if (S.tab === "payments") reloadList(); },
   });
 

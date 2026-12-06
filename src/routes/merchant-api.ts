@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { PosStore } from "../pos/store.ts";
+import { type RefundService, serializeRefund } from "../services/refunds.ts";
 const posProductSchema = z.object({ name: z.string().trim().min(1).max(200), priceSatang: z.number().int().nonnegative(), costSatang: z.number().int().nonnegative().default(0) });
 const posQrSchema = z.object({ promptpayId: z.string().regex(/^[0-9]{10,15}$/) });
 const posOrderSchema = z.object({ items: z.array(z.object({ productId: z.string().uuid(), quantity: z.number().int().positive().max(10000) })).min(1).max(100) });
@@ -15,9 +16,9 @@ import { createPaymentSchema, listPaymentsQuery, rejectSchema, simulateSchema } 
 
 export async function merchantApiRoutes(
   app: FastifyInstance,
-  opts: { merchants: MerchantService; payments: PaymentService; slips: SlipService; pos: PosStore },
+  opts: { merchants: MerchantService; payments: PaymentService; slips: SlipService; pos: PosStore; refunds: RefundService },
 ) {
-  const { merchants, payments, slips, pos } = opts;
+  const { merchants, payments, slips, pos, refunds } = opts;
   app.addHook("preHandler", merchantAuth(merchants));
 
   const own = (req: { merchant?: { id: string }; livemode?: boolean }, id: string) =>
@@ -52,6 +53,17 @@ export async function merchantApiRoutes(
   });
 
   app.get<{ Params: { id: string } }>("/v1/payments/:id", async (req) => payments.serialize(own(req, req.params.id)));
+
+  const refundSchema = z.object({ amount: z.number().int().min(1).optional(), reason: z.string().trim().max(255).optional() });
+  app.post<{ Params: { id: string } }>("/v1/payments/:id/refunds", async (req, reply) => {
+    const body = refundSchema.parse(req.body ?? {});
+    const r = await refunds.create(own(req, req.params.id), body, "api");
+    return reply.code(201).send(serializeRefund(r));
+  });
+  app.get<{ Params: { id: string } }>("/v1/payments/:id/refunds", async (req) => ({
+    object: "list",
+    data: refunds.list(own(req, req.params.id).id).map(serializeRefund),
+  }));
 
   app.post<{ Params: { id: string } }>("/v1/payments/:id/cancel", async (req) => {
     own(req, req.params.id);

@@ -38,6 +38,8 @@ export interface CardProvider {
   readonly name: string;
   charge(req: CardChargeRequest): Promise<CardChargeResult>;
   retrieve(providerRef: string): Promise<CardChargeResult>;
+  /** Gives money back on a captured charge; returns the provider's refund id. Throws CardProviderError. */
+  refund(providerRef: string, amount: number, idempotencyKey: string): Promise<string>;
 }
 
 /**
@@ -57,6 +59,10 @@ export class MockCardProvider implements CardProvider {
 
   async retrieve(providerRef: string): Promise<CardChargeResult> {
     return { status: "succeeded", providerRef };
+  }
+
+  async refund(providerRef: string, amount: number): Promise<string> {
+    return `mock_rf_${providerRef}_${amount}`;
   }
 }
 
@@ -119,5 +125,10 @@ export class OmiseCardProvider implements CardProvider {
 
   async retrieve(providerRef: string): Promise<CardChargeResult> {
     return this.toResult(await this.request("GET", `/charges/${encodeURIComponent(providerRef)}`));
+  }
+
+  async refund(providerRef: string, amount: number, idempotencyKey: string): Promise<string> {
+    const r = await this.request("POST", `/charges/${encodeURIComponent(providerRef)}/refunds`, { amount: String(amount) }, idempotencyKey);
+    return String(r.id);
   }
 }
